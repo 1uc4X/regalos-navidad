@@ -1,0 +1,4 @@
+-- Aplicado en el proyecto Supabase "regalos-navidad" (rjzxbalxzrmpmnxczsss).
+-- Resumen: participants (4 correos autorizados), items (regalos), claims (quién eligió qué; nunca legible directo).
+-- Acciones solo por funciones: claim_item, release_item, remove_item, list_claims, me.
+-- Ver migraciones "esquema_regalos" y "ocultar_quien_elige" en el panel de Supabase.
