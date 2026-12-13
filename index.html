@@ -99,18 +99,11 @@ input{font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:
   <section id="login" hidden>
     <form id="f-login" novalidate>
       <h3>Entrar</h3>
-      <p class="status" style="padding:0">Solo pueden entrar los correos de la familia. Te llega un correo con un link para entrar.</p>
-      <label>Tu correo <input id="l-email" type="email" autocomplete="email" inputmode="email"></label>
+      <p class="status" style="padding:0">Solo pueden entrar los correos de la familia, con la clave que te mandó Alexander.</p>
+      <label>Tu correo <input id="l-email" type="email" autocomplete="username" inputmode="email"></label>
+      <label>Clave <input id="l-pass" type="password" autocomplete="current-password"></label>
       <p class="err" id="l-err"></p>
-      <button class="primary" type="submit" id="l-btn">Enviarme el link</button>
-    </form>
-    <form id="f-code" novalidate hidden style="margin-top:12px">
-      <h3>Revisa tu correo</h3>
-      <p class="status" style="padding:0" id="c-msg"></p>
-      <label>¿El correo trae un código? Escríbelo aquí <input id="c-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
-      <p class="err" id="c-err"></p>
-      <button class="primary" type="submit">Entrar con el código</button>
-      <button class="ghost" type="button" id="c-back">Usar otro correo</button>
+      <button class="primary" type="submit" id="l-btn">Entrar</button>
     </form>
   </section>
 
@@ -168,7 +161,7 @@ const ERR={no_autorizado:'Tu correo no está autorizado.',no_existe:'Ese regalo 
 const errMsg=e=>{const m=(e&&e.message)||'';for(const k in ERR)if(m.includes(k))return ERR[k];return 'No se pudo guardar. Intenta de nuevo.'};
 
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,detectSessionInUrl:true,flowType:'implicit'}});
-let me=null, tab='lista', listFor='me', items={}, claims={}, loaded=false, pollT=null, chan=null, loginEmail='';
+let me=null, tab='lista', listFor='me', items={}, claims={}, loaded=false, pollT=null, chan=null;
 let toastT=null;
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3500)};
 const owner=()=>listFor==='me'?me:'Alonso';
@@ -181,23 +174,14 @@ function show(v){$('#boot').hidden=true;$('#login').hidden=v!=='login';$('#app')
 $('#f-login').addEventListener('submit',async e=>{
   e.preventDefault();
   const email=$('#l-email').value.trim().toLowerCase(), err=$('#l-err');err.textContent='';
+  const password=$('#l-pass').value.trim();
   if(!/^\S+@\S+\.\S+$/.test(email)){err.textContent='Escribe un correo válido.';return}
+  if(!password){err.textContent='Escribe tu clave.';return}
   $('#l-btn').disabled=true;
-  const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
+  const {error}=await sb.auth.signInWithPassword({email,password});
   $('#l-btn').disabled=false;
-  if(error){err.textContent=/rate|seconds/i.test(error.message)?'Se enviaron muchos correos seguidos. Espera unos minutos e intenta de nuevo.':'No se pudo enviar el correo.';return}
-  loginEmail=email;
-  $('#c-msg').textContent=`Te mandamos un correo a ${email}. Abre el link desde este mismo teléfono o navegador.`;
-  $('#f-login').hidden=true;$('#f-code').hidden=false;
+  if(error)err.textContent=/rate|many/i.test(error.message)?'Demasiados intentos. Espera un minuto.':'Correo o clave incorrectos.';
 });
-$('#f-code').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const token=$('#c-code').value.replace(/\D/g,''), err=$('#c-err');err.textContent='';
-  if(token.length<6){err.textContent='El código tiene 6 dígitos o más.';return}
-  const {error}=await sb.auth.verifyOtp({email:loginEmail,token,type:'email'});
-  if(error)err.textContent='Código incorrecto o vencido.';
-});
-$('#c-back').addEventListener('click',()=>{$('#f-code').hidden=true;$('#f-login').hidden=false});
 $('#logout').addEventListener('click',async()=>{await sb.auth.signOut()});
 
 // ---------- datos ----------
