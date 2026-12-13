@@ -87,7 +87,7 @@ input{font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:
     </svg>
   </div>
   <div class="rules">
-    <div><b>$25.000 a $30.000</b>por persona que recibes. Nunca más de $30.000.</div>
+    <div><b>$25.000 a $30.000</b>por adulto que recibes. Para Alonso no hay tope.</div>
     <div><b>4 regalos</b>cada adulto: a los otros 3 y a Alonso.</div>
     <div><b>En secreto</b>nadie ve quién eligió qué. Solo que ya está tomado.</div>
   </div>
@@ -232,10 +232,10 @@ function renderList(){
 function renderGive(){
   const recs=[...ADULTS.filter(p=>p!==me),'Alonso'];
   let total=0;
-  $('#sum').innerHTML=recs.map(r=>{const s=spent(r);total+=s;const ok=s>=MIN;return `<a href="#r-${r}" class="${ok?'done':''}"><b>${r}</b><span class="st">${ok?'Listo · ':s?'En curso · ':'Falta · '}${clp(s)}</span></a>`}).join('');
-  $('#total').textContent=`Tu gasto elegido: ${clp(total)} de un máximo de ${clp(MAX*recs.length)}.`;
+  $('#sum').innerHTML=recs.map(r=>{const s=spent(r);total+=s;const ok=r==='Alonso'?s>0:s>=MIN;return `<a href="#r-${r}" class="${ok?'done':''}"><b>${r}</b><span class="st">${ok?'Listo · ':s?'En curso · ':'Falta · '}${clp(s)}</span></a>`}).join('');
+  $('#total').textContent=`Tu gasto elegido: ${clp(total)}. Tope de ${clp(MAX)} por adulto; Alonso sin tope.`;
   $('#recs').innerHTML=recs.map(r=>{
-    const s=spent(r), left=MAX-s;
+    const s=spent(r), free=r==='Alonso', left=free?Infinity:MAX-s;
     const list=Object.values(items).filter(i=>i.owner===r&&(!i.removed||claims[i.id]?.mine)).sort((a,b)=>a.price-b.price);
     const rows=list.map(i=>{
       const c=claims[i.id];
@@ -245,7 +245,7 @@ function renderGive(){
       else right=`<button class="take" data-take="${esc(i.id)}" ${i.price>left?'disabled':''}>${i.price>left?'Supera tu tope':'Lo compro yo'}</button>`;
       return `<div class="item ${c?(c.mine?'mine':'taken'):''}"><div class="txt"><b>${esc(i.title)}</b><span class="meta">${esc(i.note)}${linkHtml(i.link)}</span></div><span class="price">${clp(i.price)}</span>${right}</div>`;
     }).join('');
-    return `<section class="rec" id="r-${r}"><h3>Para ${r}</h3><div class="bar ${s<MIN?'low':''}"><i style="width:${Math.min(100,s/MAX*100)}%"></i></div><div class="btxt">${clp(s)} elegido · te quedan ${clp(left)}${s>0&&s<MIN?` · suma hasta llegar a ${clp(MIN)}`:''}</div><div class="list">${rows||`<div class="empty">${r} aún no agrega ideas.</div>`}</div></section>`;
+    return `<section class="rec" id="r-${r}"><h3>Para ${r}</h3>${free?`<div class="btxt">${clp(s)} elegido · para Alonso no hay tope este año</div>`:`<div class="bar ${s<MIN?'low':''}"><i style="width:${Math.min(100,s/MAX*100)}%"></i></div><div class="btxt">${clp(s)} elegido · te quedan ${clp(left)}${s>0&&s<MIN?` · suma hasta llegar a ${clp(MIN)}`:''}</div>`}<div class="list">${rows||`<div class="empty">${r} aún no agrega ideas.</div>`}</div></section>`;
   }).join('');
 }
 function render(){
@@ -262,7 +262,7 @@ document.addEventListener('click',async e=>{
   if(b.dataset.for){listFor=b.dataset.for;render();return}
   const act=b.dataset.del?['remove_item',b.dataset.del,'Quitado de la lista']:b.dataset.take?['claim_item',b.dataset.take,null]:b.dataset.rel?['release_item',b.dataset.rel,'Liberado: otra persona puede elegirlo']:null;
   if(!act)return;
-  if(act[0]==='claim_item'){const i=items[act[1]];if(i&&spent(i.owner)+i.price>MAX)return toast(ERR.supera_tope)}
+  if(act[0]==='claim_item'){const i=items[act[1]];if(i&&i.owner!=='Alonso'&&spent(i.owner)+i.price>MAX)return toast(ERR.supera_tope)}
   b.disabled=true;
   const {error}=await sb.rpc(act[0],{p_item:act[1]});
   if(error){toast(errMsg(error));b.disabled=false}
@@ -279,7 +279,7 @@ $('#f').addEventListener('submit',async e=>{
   const note=$('#i-note').value.trim();
   if(!title){err.textContent='Escribe qué es el regalo.';$('#i-title').focus();return}
   if(!price||price<1000){err.textContent='Pon un precio aproximado en pesos.';$('#i-price').focus();return}
-  if(price>MAX){err.textContent=`El tope es ${clp(MAX)}. Elige algo más barato.`;$('#i-price').focus();return}
+  if(price>MAX&&owner()!=='Alonso'){err.textContent=`El tope es ${clp(MAX)}. Elige algo más barato.`;$('#i-price').focus();return}
   if(link&&!/^https:\/\//i.test(link)){err.textContent='El link debe empezar con https://';$('#i-link').focus();return}
   const {error}=await sb.from('items').insert({owner:owner(),title,price,link:link||null,note:note||null,added_by:me});
   if(error){err.textContent='No se pudo guardar. Intenta de nuevo.';return}
