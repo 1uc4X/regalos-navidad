@@ -129,7 +129,8 @@ input{font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:
         </div>
         <label>Detalle <small>(talla, color, tienda; opcional)</small><input id="i-note" maxlength="120" autocomplete="off"></label>
         <p class="err" id="f-err"></p>
-        <button class="primary" type="submit">Agregar a la lista</button>
+        <button class="primary" type="submit" id="f-btn">Agregar a la lista</button>
+        <button class="ghost" type="button" id="f-cancel" hidden>Cancelar edición</button>
       </form>
       <div class="list" id="mylist"></div>
     </section>
@@ -157,17 +158,18 @@ const MAX=30000, MIN=25000;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clp=n=>'$'+Math.round(n||0).toLocaleString('es-CL');
-const ERR={no_autorizado:'Tu correo no está autorizado.',no_existe:'Ese regalo ya no está en la lista.',es_tuyo:'No puedes elegir tus propios regalos.',supera_tope:`Con esto pasarías los ${clp(MAX)} para esa persona.`,ya_tomado:'Otra persona lo eligió recién.'};
+const ERR={no_autorizado:'Tu correo no está autorizado.',no_existe:'Ese regalo ya no está en la lista.',es_tuyo:'No puedes elegir tus propios regalos.',no_es_tuyo:'Solo quien agregó el regalo puede editarlo.',supera_tope:`Con esto pasarías los ${clp(MAX)} para esa persona.`,ya_tomado:'Otra persona lo eligió recién.'};
 const errMsg=e=>{const m=(e&&e.message)||'';for(const k in ERR)if(m.includes(k))return ERR[k];return 'No se pudo guardar. Intenta de nuevo.'};
 
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,detectSessionInUrl:true,flowType:'implicit'}});
-let me=null, tab='lista', listFor='me', items={}, claims={}, loaded=false, pollT=null, chan=null;
+let me=null, tab='lista', listFor='me', editId=null, items={}, claims={}, loaded=false, pollT=null, chan=null;
 let toastT=null;
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3500)};
 const owner=()=>listFor==='me'?me:'Alonso';
 const spent=to=>Object.values(claims).filter(c=>c.mine&&c.to_name===to).reduce((a,c)=>a+(+c.price||0),0);
 const linkHtml=l=>/^https:\/\//i.test(l||'')?` · <a href="${esc(l)}" target="_blank" rel="noopener noreferrer">ver link</a>`:'';
 
+function clearForm(){editId=null;['#i-title','#i-price','#i-link','#i-note'].forEach(s=>$(s).value='');$('#f-err').textContent=''}
 function show(v){$('#boot').hidden=true;$('#login').hidden=v!=='login';$('#app').hidden=v!=='app'}
 
 // ---------- login ----------
@@ -221,13 +223,15 @@ function renderTabs(){
   $('#p-lista').hidden=tab!=='lista';
   $('#p-regalar').hidden=tab!=='regalar';
   document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.for===listFor));
-  $('#f-title').textContent=listFor==='me'?'Agrega algo que te gustaría':'Agrega algo para Alonso';
+  $('#f-title').textContent=editId?'Editar regalo':listFor==='me'?'Agrega algo que te gustaría':'Agrega algo para Alonso';
+  $('#f-btn').textContent=editId?'Guardar cambios':'Agregar a la lista';
+  $('#f-cancel').hidden=!editId;
 }
 function renderList(){
   const o=owner();
   const mine=Object.values(items).filter(i=>i.owner===o&&!i.removed).sort((a,b)=>a.created_at<b.created_at?-1:1);
   const note=o==='Alonso'?'<p class="status">Cualquier adulto puede sumar ideas para Alonso. Lo que ya está elegido se ve en la pestaña Regalar.</p>':'';
-  $('#mylist').innerHTML=note+(mine.length?mine.map(i=>`<div class="item"><div class="txt"><b>${esc(i.title)}</b><span class="meta">${esc(i.note)}${linkHtml(i.link)}</span></div><span class="price">${clp(i.price)}</span><button class="ghost" data-del="${esc(i.id)}">Quitar</button></div>`).join(''):`<div class="empty">${o==='Alonso'?'La lista de Alonso está vacía.':'Tu lista está vacía. Agrega 3 o más ideas para que tengan de dónde elegir.'}</div>`);
+  $('#mylist').innerHTML=note+(mine.length?mine.map(i=>`<div class="item"><div class="txt"><b>${esc(i.title)}</b><span class="meta">${esc(i.note)}${linkHtml(i.link)}</span></div><span class="price">${clp(i.price)}</span>${i.added_by===me?`<button class="ghost" data-edit="${esc(i.id)}">Editar</button>`:''}<button class="ghost" data-del="${esc(i.id)}">Quitar</button></div>`).join(''):`<div class="empty">${o==='Alonso'?'La lista de Alonso está vacía.':'Tu lista está vacía. Agrega 3 o más ideas para que tengan de dónde elegir.'}</div>`);
 }
 function renderGive(){
   const recs=[...ADULTS.filter(p=>p!==me),'Alonso'];
@@ -259,7 +263,9 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b||!me)return;
   if(b.id==='t-lista'){tab='lista';render();return}
   if(b.id==='t-regalar'){tab='regalar';render();return}
-  if(b.dataset.for){listFor=b.dataset.for;render();return}
+  if(b.dataset.for){listFor=b.dataset.for;clearForm();render();return}
+  if(b.id==='f-cancel'){clearForm();render();return}
+  if(b.dataset.edit){const i=items[b.dataset.edit];if(!i)return;editId=i.id;$('#i-title').value=i.title;$('#i-price').value=i.price;$('#i-link').value=i.link||'';$('#i-note').value=i.note||'';$('#f-err').textContent='';render();$('#f').scrollIntoView({behavior:'smooth',block:'start'});$('#i-title').focus({preventScroll:true});return}
   const act=b.dataset.del?['remove_item',b.dataset.del,'Quitado de la lista']:b.dataset.take?['claim_item',b.dataset.take,null]:b.dataset.rel?['release_item',b.dataset.rel,'Liberado: otra persona puede elegirlo']:null;
   if(!act)return;
   if(act[0]==='claim_item'){const i=items[act[1]];if(i&&i.owner!=='Alonso'&&spent(i.owner)+i.price>MAX)return toast(ERR.supera_tope)}
@@ -281,10 +287,10 @@ $('#f').addEventListener('submit',async e=>{
   if(!price||price<1000){err.textContent='Pon un precio aproximado en pesos.';$('#i-price').focus();return}
   if(price>MAX&&owner()!=='Alonso'){err.textContent=`El tope es ${clp(MAX)}. Elige algo más barato.`;$('#i-price').focus();return}
   if(link&&!/^https:\/\//i.test(link)){err.textContent='El link debe empezar con https://';$('#i-link').focus();return}
-  const {error}=await sb.from('items').insert({owner:owner(),title,price,link:link||null,note:note||null,added_by:me});
-  if(error){err.textContent='No se pudo guardar. Intenta de nuevo.';return}
-  ['#i-title','#i-price','#i-link','#i-note'].forEach(s=>$(s).value='');
-  $('#i-title').focus();toast('Agregado');load();
+  const wasEdit=!!editId;
+  const {error}=wasEdit?await sb.rpc('edit_item',{p_item:editId,p_title:title,p_price:price,p_link:link,p_note:note}):await sb.from('items').insert({owner:owner(),title,price,link:link||null,note:note||null,added_by:me});
+  if(error){err.textContent=wasEdit?errMsg(error):'No se pudo guardar. Intenta de nuevo.';return}
+  clearForm();render();$('#i-title').focus();toast(wasEdit?'Cambios guardados':'Agregado');load();
 });
 
 setTimeout(()=>{if(!$('#boot').hidden)sb.auth.getSession().then(({data})=>onSession(data.session))},1500);
